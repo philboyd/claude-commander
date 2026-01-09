@@ -106,6 +106,28 @@ def find_worktree_by_name(name: str) -> Optional[Path]:
     return None
 
 
+def get_orphaned_prompts() -> List[str]:
+    """Get list of ticket IDs in active/ that no worktree has assigned"""
+    if not ACTIVE_DIR.exists():
+        return []
+
+    # Get all tickets assigned to worktrees
+    assigned_tickets = set()
+    for path, _, _ in get_worktrees():
+        ticket = get_worktree_ticket(path)
+        if ticket:
+            assigned_tickets.add(ticket)
+
+    # Find active prompts not assigned to any worktree
+    orphaned = []
+    for prompt_file in ACTIVE_DIR.glob("*.md"):
+        ticket_id = prompt_file.stem
+        if ticket_id not in assigned_tickets:
+            orphaned.append(ticket_id)
+
+    return orphaned
+
+
 def cmd_status(args):
     """Show status of all worktrees and prompt queue"""
     print(f"\n{Colors.BOLD}{Colors.CYAN}=== Worktree Status ==={Colors.END}\n")
@@ -142,6 +164,16 @@ def cmd_status(args):
     print(f"  {Colors.BLUE}Active:{Colors.END}    {active_count} ticket(s)")
     print(f"  {Colors.GREEN}Completed:{Colors.END} {completed_count} ticket(s)")
     print()
+
+    # Check for orphaned prompts
+    orphaned = get_orphaned_prompts()
+    if orphaned:
+        print(f"{Colors.RED}=== Warning ==={Colors.END}")
+        print(f"  {len(orphaned)} orphaned prompt(s) in active/ with no worktree assigned:")
+        for ticket in orphaned:
+            print(f"    - {ticket}")
+        print(f"\n  Run {Colors.BOLD}claude-commander cleanup{Colors.END} to resolve.")
+        print()
 
 
 def cmd_assign(args):
@@ -249,6 +281,107 @@ def cmd_submit(args):
     )
 
 
+def cmd_draft(args):
+    """Start Claude to help draft a new prompt"""
+    ticket = args.ticket
+    target_file = PENDING_DIR / f"{ticket}.md"
+
+    # Check if prompt already exists
+    if target_file.exists():
+        print(f"{Colors.YELLOW}Warning: {ticket}.md already exists in pending/{Colors.END}")
+    elif (ACTIVE_DIR / f"{ticket}.md").exists():
+        print(f"{Colors.YELLOW}Warning: {ticket}.md already exists in active/{Colors.END}")
+    elif (COMPLETED_DIR / f"{ticket}.md").exists():
+        print(f"{Colors.YELLOW}Warning: {ticket}.md already exists in completed/{Colors.END}")
+
+    print(f"{Colors.CYAN}Starting Claude to help draft prompt for {ticket}...{Colors.END}\n")
+
+    # System prompt for Claude to help draft
+    draft_prompt = f"""Help me write a prompt for ticket {ticket}.
+
+I'll describe what I need done, and you'll help me create a well-structured prompt file.
+
+When we're done, save the prompt to: {target_file}
+
+Use this structure:
+# {ticket} [Short Title]
+
+## Context
+- Current behavior: ...
+- Expected behavior: ...
+- Related files: ...
+
+## Requirements
+1. ...
+
+## Acceptance Criteria
+- [ ] ...
+
+## Technical Notes
+- Platform: iOS / Android / Both
+- Any architecture notes
+
+## Testing
+- Unit tests required: Yes/No
+- Manual testing steps if applicable
+
+Let's start - what's this ticket about?"""
+
+    # Start Claude with the draft prompt
+    subprocess.run(
+        f'echo {repr(draft_prompt)} | claude chat',
+        shell=True,
+        cwd=SCRIPT_DIR
+    )
+
+
+def cmd_cleanup(args):
+    """Clean up orphaned prompts in active/"""
+    orphaned = get_orphaned_prompts()
+
+    if not orphaned:
+        print(f"{Colors.GREEN}No orphaned prompts found.{Colors.END}")
+        return
+
+    print(f"{Colors.BOLD}{Colors.CYAN}=== Orphaned Prompts ==={Colors.END}\n")
+    print(f"Found {len(orphaned)} prompt(s) in active/ with no worktree assigned:\n")
+
+    for ticket in orphaned:
+        print(f"{Colors.BOLD}[{ticket}]{Colors.END}")
+        print(f"  1) Move to {Colors.YELLOW}pending/{Colors.END} (re-queue for later)")
+        print(f"  2) Move to {Colors.GREEN}completed/{Colors.END} (work was done)")
+        print(f"  3) {Colors.RED}Delete{Colors.END} (discard prompt)")
+        print(f"  4) Skip")
+        print()
+
+        while True:
+            choice = input(f"  Choice for {ticket} [1/2/3/4]: ").strip()
+            if choice == '1':
+                src = ACTIVE_DIR / f"{ticket}.md"
+                dst = PENDING_DIR / f"{ticket}.md"
+                src.rename(dst)
+                print(f"  {Colors.GREEN}✓ Moved to pending/{Colors.END}\n")
+                break
+            elif choice == '2':
+                src = ACTIVE_DIR / f"{ticket}.md"
+                dst = COMPLETED_DIR / f"{ticket}.md"
+                src.rename(dst)
+                print(f"  {Colors.GREEN}✓ Moved to completed/{Colors.END}\n")
+                break
+            elif choice == '3':
+                src = ACTIVE_DIR / f"{ticket}.md"
+                src.unlink()
+                print(f"  {Colors.GREEN}✓ Deleted{Colors.END}\n")
+                break
+            elif choice == '4':
+                print(f"  Skipped\n")
+                break
+            else:
+                print(f"  {Colors.RED}Invalid choice. Enter 1, 2, 3, or 4.{Colors.END}")
+
+    print(f"{Colors.GREEN}Cleanup complete.{Colors.END}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Claude Commander - Manage multiple Claude worktrees and prompt queues",
@@ -295,6 +428,21 @@ Examples:
     )
     parser_submit.add_argument('worktree', help='Worktree name')
     parser_submit.set_defaults(func=cmd_submit)
+
+    # Draft command
+    parser_draft = subparsers.add_parser(
+        'draft',
+        help='Start Claude to help draft a new prompt'
+    )
+    parser_draft.add_argument('ticket', help='Ticket ID (e.g., HSD-12345)')
+    parser_draft.set_defaults(func=cmd_draft)
+
+    # Cleanup command
+    parser_cleanup = subparsers.add_parser(
+        'cleanup',
+        help='Clean up orphaned prompts in active/'
+    )
+    parser_cleanup.set_defaults(func=cmd_cleanup)
 
     args = parser.parse_args()
 
