@@ -5,6 +5,7 @@ Claude Commander - Manage multiple Claude worktrees and prompt queues
 
 import argparse
 import os
+import re
 import sys
 import subprocess
 from datetime import date, datetime
@@ -183,6 +184,24 @@ def cmd_status(args):
         print()
 
 
+def extract_pr_from_prompt(prompt_file: Path) -> Optional[str]:
+    """Extract PR number or URL from a prompt file"""
+    content = prompt_file.read_text()
+
+    # Look for PR: <number or url> pattern
+    pr_match = re.search(r'^PR:\s*(.+)$', content, re.MULTILINE)
+    if pr_match:
+        pr_value = pr_match.group(1).strip()
+        # Extract PR number from URL if needed
+        url_match = re.search(r'/pull/(\d+)', pr_value)
+        if url_match:
+            return url_match.group(1)
+        # Or just a number
+        if pr_value.isdigit():
+            return pr_value
+    return None
+
+
 def cmd_assign(args):
     """Assign a ticket to a worktree"""
     worktree_path = find_worktree_by_name(args.worktree)
@@ -203,7 +222,10 @@ def cmd_assign(args):
             print(f"  - {p.stem}")
         sys.exit(1)
 
-    # Fetch latest and create branch from origin/main
+    # Check if prompt references a PR
+    pr_number = extract_pr_from_prompt(prompt_file)
+
+    # Fetch latest
     print(f"{Colors.CYAN}Fetching origin...{Colors.END}")
     fetch_result = subprocess.run(
         ["git", "fetch", "origin"],
@@ -215,19 +237,32 @@ def cmd_assign(args):
         print(f"{Colors.RED}Error fetching origin: {fetch_result.stderr}{Colors.END}")
         sys.exit(1)
 
-    branch_name = f"phil/{args.ticket}"
-    print(f"{Colors.CYAN}Creating branch '{branch_name}' from origin/main...{Colors.END}")
+    if pr_number:
+        # Checkout the PR branch
+        print(f"{Colors.CYAN}Checking out PR #{pr_number}...{Colors.END}")
+        pr_result = subprocess.run(
+            ["gh", "pr", "checkout", pr_number],
+            cwd=worktree_path,
+            capture_output=True,
+            text=True
+        )
+        if pr_result.returncode != 0:
+            print(f"{Colors.RED}Error checking out PR: {pr_result.stderr}{Colors.END}")
+            sys.exit(1)
+    else:
+        # Create new branch from origin/main
+        branch_name = f"phil/{args.ticket}"
+        print(f"{Colors.CYAN}Creating branch '{branch_name}' from origin/main...{Colors.END}")
 
-    # Create and checkout new branch from origin/main
-    branch_result = subprocess.run(
-        ["git", "checkout", "-B", branch_name, "origin/main"],
-        cwd=worktree_path,
-        capture_output=True,
-        text=True
-    )
-    if branch_result.returncode != 0:
-        print(f"{Colors.RED}Error creating branch: {branch_result.stderr}{Colors.END}")
-        sys.exit(1)
+        branch_result = subprocess.run(
+            ["git", "checkout", "-B", branch_name, "origin/main"],
+            cwd=worktree_path,
+            capture_output=True,
+            text=True
+        )
+        if branch_result.returncode != 0:
+            print(f"{Colors.RED}Error creating branch: {branch_result.stderr}{Colors.END}")
+            sys.exit(1)
 
     # Update the .ticket file
     ticket_file = worktree_path / ".ticket"
@@ -339,6 +374,8 @@ When we're done, save the prompt to: {target_file}
 Use this structure:
 # {ticket} [Short Title]
 
+PR: [Leave empty for new work, or include PR number/URL if updating existing PR]
+
 ## Context
 - Current behavior: ...
 - Expected behavior: ...
@@ -357,6 +394,8 @@ Use this structure:
 ## Testing
 - Unit tests required: Yes/No
 - Manual testing steps if applicable
+
+IMPORTANT: If I mention this is for updating an existing PR, make sure to include the PR number or URL in the "PR:" field. This tells the assign command to checkout that PR's branch instead of creating a new one.
 
 Let's start - what's this ticket about?"""
 
