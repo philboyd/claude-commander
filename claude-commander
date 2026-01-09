@@ -467,7 +467,7 @@ Examples:
     # Complete command
     parser_complete = subparsers.add_parser(
         'complete',
-        help='Mark a ticket as completed and clean up worktree'
+        help='Mark a ticket as completed and clear worktree assignment'
     )
     parser_complete.add_argument('worktree', help='Worktree name')
     parser_complete.set_defaults(func=cmd_complete)
