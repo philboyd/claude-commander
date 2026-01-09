@@ -7,7 +7,7 @@ import argparse
 import os
 import sys
 import subprocess
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional, List, Tuple
 
@@ -157,12 +157,17 @@ def cmd_status(args):
         print()
 
     # Prompt queue summary
-    pending_count = len(list(PENDING_DIR.glob("*.md"))) if PENDING_DIR.exists() else 0
+    pending_prompts = sorted(PENDING_DIR.glob("*.md")) if PENDING_DIR.exists() else []
     active_count = len(list(ACTIVE_DIR.glob("*.md"))) if ACTIVE_DIR.exists() else 0
     completed_count = len(list(COMPLETED_DIR.glob("*.md"))) if COMPLETED_DIR.exists() else 0
 
     print(f"{Colors.BOLD}{Colors.CYAN}=== Prompt Queue ==={Colors.END}")
-    print(f"  {Colors.YELLOW}Pending:{Colors.END}   {pending_count} ticket(s)")
+    print(f"  {Colors.YELLOW}Pending:{Colors.END}   {len(pending_prompts)} ticket(s)")
+    if pending_prompts:
+        for prompt in pending_prompts:
+            mtime = datetime.fromtimestamp(prompt.stat().st_mtime)
+            time_str = mtime.strftime("%Y-%m-%d %H:%M")
+            print(f"    - {prompt.stem}  {Colors.CYAN}({time_str}){Colors.END}")
     print(f"  {Colors.BLUE}Active:{Colors.END}    {active_count} ticket(s)")
     print(f"  {Colors.GREEN}Completed:{Colors.END} {completed_count} ticket(s)")
     print()
