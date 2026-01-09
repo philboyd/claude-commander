@@ -1,0 +1,32 @@
+# Ignore all prompt markdown files
+prompts/pending/*.md
+prompts/active/*.md
+prompts/completed/*.md
+
+# But keep the README files
+!prompts/README.md
+!prompts/*/README.md
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments (if you add them later)
+venv/
+env/
+ENV/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Keep directory structure with .gitkeep files
+!.gitkeep

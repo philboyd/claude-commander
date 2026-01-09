@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""
+Claude Commander - Manage multiple Claude worktrees and prompt queues
+"""
+
+import argparse
+import os
+import sys
+import subprocess
+from pathlib import Path
+from typing import Optional, List, Tuple
+
+# Configuration
+MOBILE_REPO = Path("/Users/phil/Code/mobile")
+# Resolve symlinks to get the actual script location
+SCRIPT_DIR = Path(os.path.realpath(__file__)).parent
+PROMPTS_DIR = SCRIPT_DIR / "prompts"
+PENDING_DIR = PROMPTS_DIR / "pending"
+ACTIVE_DIR = PROMPTS_DIR / "active"
+COMPLETED_DIR = PROMPTS_DIR / "completed"
+
+
+class Colors:
+    """Terminal colors for output"""
+    HEADER = '\033[95m'
+    BLUE = '\033[94m'
+    CYAN = '\033[96m'
+    GREEN = '\033[92m'
+    YELLOW = '\033[93m'
+    RED = '\033[91m'
+    END = '\033[0m'
+    BOLD = '\033[1m'
+
+
+def get_worktrees() -> List[Tuple[Path, str, str]]:
+    """Get list of worktrees with path, commit, and branch"""
+    result = subprocess.run(
+        ["git", "worktree", "list", "--porcelain"],
+        cwd=MOBILE_REPO,
+        capture_output=True,
+        text=True,
+        check=True
+    )
+
+    worktrees = []
+    current = {}
+
+    for line in result.stdout.strip().split('\n'):
+        if line.startswith('worktree '):
+            current['path'] = Path(line.split(' ', 1)[1])
+        elif line.startswith('HEAD '):
+            current['commit'] = line.split(' ', 1)[1][:8]
+        elif line.startswith('branch '):
+            current['branch'] = line.split('refs/heads/', 1)[1]
+        elif line == '':
+            if current:
+                worktrees.append((current['path'], current['commit'], current.get('branch', 'detached')))
+                current = {}
+
+    # Add last one
+    if current:
+        worktrees.append((current['path'], current['commit'], current.get('branch', 'detached')))
+
+    return worktrees
+
+
+def get_worktree_ticket(worktree_path: Path) -> Optional[str]:
+    """Get the ticket assigned to a worktree"""
+    ticket_file = worktree_path / ".ticket"
+    if ticket_file.exists():
+        return ticket_file.read_text().strip()
+    return None
+
+
+def get_worktree_status(worktree_path: Path) -> str:
+    """Get git status summary for a worktree"""
+    result = subprocess.run(
+        ["git", "status", "--short"],
+        cwd=worktree_path,
+        capture_output=True,
+        text=True,
+        check=True
+    )
+
+    lines = result.stdout.strip().split('\n')
+    if not lines or lines == ['']:
+        return "Clean"
+
+    return f"{len(lines)} file(s) changed"
+
+
+def find_worktree_by_name(name: str) -> Optional[Path]:
+    """Find a worktree by its short name (e.g., 'droid_main' or 'ios/research')"""
+    worktrees = get_worktrees()
+
+    # Try exact match first
+    for path, _, _ in worktrees:
+        if path.name == name or str(path).endswith(name):
+            return path
+
+    # Try partial match
+    for path, _, _ in worktrees:
+        if name in str(path):
+            return path
+
+    return None
+
+
+def cmd_status(args):
+    """Show status of all worktrees and prompt queue"""
+    print(f"\n{Colors.BOLD}{Colors.CYAN}=== Worktree Status ==={Colors.END}\n")
+
+    worktrees = get_worktrees()
+
+    for path, commit, branch in worktrees:
+        ticket = get_worktree_ticket(path)
+        status = get_worktree_status(path)
+
+        # Determine status color
+        if status == "Clean":
+            status_color = Colors.GREEN
+        else:
+            status_color = Colors.YELLOW
+
+        # Format output
+        worktree_name = path.name if path != MOBILE_REPO else "mobile (main)"
+
+        print(f"{Colors.BOLD}[{worktree_name}]{Colors.END}")
+        print(f"  Path:   {path}")
+        print(f"  Branch: {Colors.BLUE}{branch}{Colors.END}")
+        print(f"  Ticket: {Colors.CYAN}{ticket or '(none)'}{Colors.END}")
+        print(f"  Status: {status_color}{status}{Colors.END}")
+        print()
+
+    # Prompt queue summary
+    pending_count = len(list(PENDING_DIR.glob("*.md"))) if PENDING_DIR.exists() else 0
+    active_count = len(list(ACTIVE_DIR.glob("*.md"))) if ACTIVE_DIR.exists() else 0
+    completed_count = len(list(COMPLETED_DIR.glob("*.md"))) if COMPLETED_DIR.exists() else 0
+
+    print(f"{Colors.BOLD}{Colors.CYAN}=== Prompt Queue ==={Colors.END}")
+    print(f"  {Colors.YELLOW}Pending:{Colors.END}   {pending_count} ticket(s)")
+    print(f"  {Colors.BLUE}Active:{Colors.END}    {active_count} ticket(s)")
+    print(f"  {Colors.GREEN}Completed:{Colors.END} {completed_count} ticket(s)")
+    print()
+
+
+def cmd_assign(args):
+    """Assign a ticket to a worktree"""
+    worktree_path = find_worktree_by_name(args.worktree)
+
+    if not worktree_path:
+        print(f"{Colors.RED}Error: Worktree '{args.worktree}' not found{Colors.END}")
+        print(f"\nAvailable worktrees:")
+        for path, _, _ in get_worktrees():
+            print(f"  - {path.name}")
+        sys.exit(1)
+
+    prompt_file = PENDING_DIR / f"{args.ticket}.md"
+
+    if not prompt_file.exists():
+        print(f"{Colors.RED}Error: No prompt found at {prompt_file}{Colors.END}")
+        print(f"\nAvailable pending prompts:")
+        for p in PENDING_DIR.glob("*.md"):
+            print(f"  - {p.stem}")
+        sys.exit(1)
+
+    # Update the .ticket file
+    ticket_file = worktree_path / ".ticket"
+    ticket_file.write_text(args.ticket)
+
+    # Copy prompt to worktree
+    target_prompt = worktree_path / ".claude-prompt.md"
+    target_prompt.write_text(prompt_file.read_text())
+
+    # Move prompt from pending to active
+    active_prompt = ACTIVE_DIR / f"{args.ticket}.md"
+    prompt_file.rename(active_prompt)
+
+    print(f"{Colors.GREEN}✓ Assigned {args.ticket} to {worktree_path.name}{Colors.END}")
+    print(f"\n{Colors.BOLD}To start:{Colors.END}")
+    print(f"  cd {worktree_path}")
+    print(f"  cat .claude-prompt.md | claude chat")
+    print(f"\n{Colors.BOLD}Or use:{Colors.END}")
+    print(f"  claude-commander submit {args.worktree}")
+    print()
+
+
+def cmd_complete(args):
+    """Mark a ticket as completed"""
+    worktree_path = find_worktree_by_name(args.worktree)
+
+    if not worktree_path:
+        print(f"{Colors.RED}Error: Worktree '{args.worktree}' not found{Colors.END}")
+        sys.exit(1)
+
+    ticket_file = worktree_path / ".ticket"
+
+    if not ticket_file.exists():
+        print(f"{Colors.RED}Error: No ticket assigned to {args.worktree}{Colors.END}")
+        sys.exit(1)
+
+    ticket = ticket_file.read_text().strip()
+
+    # Move prompt to completed
+    active_prompt = ACTIVE_DIR / f"{ticket}.md"
+    if active_prompt.exists():
+        completed_prompt = COMPLETED_DIR / f"{ticket}.md"
+        active_prompt.rename(completed_prompt)
+
+    # Clear the assignment
+    ticket_file.unlink()
+
+    prompt_file = worktree_path / ".claude-prompt.md"
+    if prompt_file.exists():
+        prompt_file.unlink()
+
+    print(f"{Colors.GREEN}✓ Marked {ticket} as completed in {worktree_path.name}{Colors.END}")
+    print(f"{Colors.BOLD}Ready to assign new ticket to {args.worktree}{Colors.END}")
+    print()
+
+
+def cmd_submit(args):
+    """Submit the prompt to Claude for a worktree"""
+    worktree_path = find_worktree_by_name(args.worktree)
+
+    if not worktree_path:
+        print(f"{Colors.RED}Error: Worktree '{args.worktree}' not found{Colors.END}")
+        sys.exit(1)
+
+    prompt_file = worktree_path / ".claude-prompt.md"
+
+    if not prompt_file.exists():
+        print(f"{Colors.RED}Error: No prompt found for {args.worktree}{Colors.END}")
+        print(f"Use 'claude-commander assign' first")
+        sys.exit(1)
+
+    ticket = get_worktree_ticket(worktree_path)
+
+    print(f"{Colors.CYAN}Starting Claude for {ticket} in {worktree_path.name}...{Colors.END}\n")
+
+    # Change to worktree directory and pipe prompt to claude
+    os.chdir(worktree_path)
+
+    # Use shell to pipe the file to claude
+    subprocess.run(
+        "cat .claude-prompt.md | claude chat",
+        shell=True,
+        cwd=worktree_path
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Claude Commander - Manage multiple Claude worktrees and prompt queues",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  claude-commander status
+  claude-commander assign droid_main HSD-12345
+  claude-commander submit droid_main
+  claude-commander complete droid_main
+        """
+    )
+
+    subparsers = parser.add_subparsers(dest='command', help='Command to run')
+
+    # Status command
+    parser_status = subparsers.add_parser(
+        'status',
+        help='Show status of all worktrees and prompt queue'
+    )
+    parser_status.set_defaults(func=cmd_status)
+
+    # Assign command
+    parser_assign = subparsers.add_parser(
+        'assign',
+        help='Assign a ticket to a worktree'
+    )
+    parser_assign.add_argument('worktree', help='Worktree name (e.g., droid_main, ios/research)')
+    parser_assign.add_argument('ticket', help='Ticket ID (e.g., HSD-12345)')
+    parser_assign.set_defaults(func=cmd_assign)
+
+    # Complete command
+    parser_complete = subparsers.add_parser(
+        'complete',
+        help='Mark a ticket as completed and clean up worktree'
+    )
+    parser_complete.add_argument('worktree', help='Worktree name')
+    parser_complete.set_defaults(func=cmd_complete)
+
+    # Submit command
+    parser_submit = subparsers.add_parser(
+        'submit',
+        help='Submit the prompt to Claude for a worktree'
+    )
+    parser_submit.add_argument('worktree', help='Worktree name')
+    parser_submit.set_defaults(func=cmd_submit)
+
+    args = parser.parse_args()
+
+    if not args.command:
+        parser.print_help()
+        sys.exit(1)
+
+    # Ensure prompt directories exist
+    PENDING_DIR.mkdir(parents=True, exist_ok=True)
+    ACTIVE_DIR.mkdir(parents=True, exist_ok=True)
+    COMPLETED_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Run the command
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
