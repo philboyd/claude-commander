@@ -6,6 +6,7 @@ Claude Commander - Manage multiple Claude worktrees and prompt queues
 import argparse
 import os
 import re
+import shlex
 import sys
 import subprocess
 from datetime import date, datetime
@@ -401,7 +402,7 @@ Let's start - what's this ticket about?"""
 
     # Start Claude with the draft prompt
     subprocess.run(
-        f'echo {repr(draft_prompt)} | claude chat',
+        f'echo {shlex.quote(draft_prompt)} | claude chat',
         shell=True,
         cwd=SCRIPT_DIR
     )
