@@ -21,6 +21,27 @@ If the command isn't found, add `~/bin` to your PATH:
 export PATH="$HOME/bin:$PATH"
 ```
 
+## Tab Completion (Optional)
+
+To enable tab completion in zsh (default shell on macOS):
+
+```bash
+# Create completions directory
+mkdir -p ~/.zsh/completions
+
+# Copy the completion file
+cp ~/Code/claude-commander/completions/_claude-commander ~/.zsh/completions/
+
+# Add to ~/.zshrc (if not already present)
+echo 'fpath=(~/.zsh/completions $fpath)' >> ~/.zshrc
+echo 'autoload -Uz compinit && compinit' >> ~/.zshrc
+
+# Reload your shell
+source ~/.zshrc
+```
+
+Now `claude-commander <TAB>` will show available commands.
+
 ## Configuration
 
 Before using, update `claude-commander` (line 14) with your repo path:

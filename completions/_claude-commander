@@ -1,0 +1,39 @@
+#compdef claude-commander
+
+_claude-commander() {
+    local -a commands
+    commands=(
+        'status:Show status of all worktrees and prompt queue'
+        'assign:Assign a ticket to a worktree'
+        'complete:Mark a ticket as completed'
+        'submit:Submit the prompt to Claude for a worktree'
+        'draft:Start Claude to help draft a new prompt'
+        'cleanup:Clean up orphaned prompts'
+        'archive:Archive all completed prompts'
+        'show-archive:Show archived prompts'
+    )
+
+    _arguments -C \
+        '--cheat-sheet[Show workflow cheat sheet]' \
+        '-cs[Show workflow cheat sheet]' \
+        '1: :->command' \
+        '*::arg:->args'
+
+    case "$state" in
+        command)
+            _describe 'command' commands
+            ;;
+        args)
+            case $words[1] in
+                assign|complete|submit)
+                    _message 'worktree name'
+                    ;;
+                draft)
+                    _message 'ticket ID'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_claude-commander
