@@ -433,6 +433,36 @@ def cmd_show_archive(args):
             print()
 
 
+def print_cheat_sheet():
+    """Print the typical workflow cheat sheet"""
+    print(f"""
+{Colors.BOLD}{Colors.CYAN}=== Claude Commander Cheat Sheet ==={Colors.END}
+
+{Colors.BOLD}1. Draft prompts{Colors.END}
+   claude-commander draft HSD-12345      # Claude helps you write the prompt
+   {Colors.YELLOW}# Or manually create: prompts/pending/HSD-12345.md{Colors.END}
+
+{Colors.BOLD}2. Check status{Colors.END}
+   claude-commander status               # See worktrees and queue
+
+{Colors.BOLD}3. Assign & start work{Colors.END}
+   claude-commander assign <wt> HSD-12345
+   claude-commander submit <wt>          # Starts Claude in worktree
+
+{Colors.BOLD}4. When done{Colors.END}
+   claude-commander complete <wt>        # Clears assignment, moves to completed
+
+{Colors.BOLD}5. Periodic maintenance{Colors.END}
+   claude-commander cleanup              # Fix orphaned prompts in active/
+   claude-commander archive              # Move completed to archive/
+   claude-commander show-archive         # View archived prompts
+
+{Colors.BOLD}PR feedback?{Colors.END} Create a new prompt: HSD-12345-pr.md
+
+{Colors.BOLD}Worktree names:{Colors.END} droid_main, droid_secondary, new-tree, research, etc.
+""")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Claude Commander - Manage multiple Claude worktrees and prompt queues",
@@ -445,6 +475,9 @@ Examples:
   claude-commander complete droid_main
         """
     )
+
+    parser.add_argument('--cheat-sheet', '-cs', action='store_true',
+                        help='Show typical workflow cheat sheet')
 
     subparsers = parser.add_subparsers(dest='command', help='Command to run')
 
@@ -510,6 +543,10 @@ Examples:
     parser_show_archive.set_defaults(func=cmd_show_archive)
 
     args = parser.parse_args()
+
+    if args.cheat_sheet:
+        print_cheat_sheet()
+        sys.exit(0)
 
     if not args.command:
         parser.print_help()
