@@ -35,7 +35,15 @@ Key paths are hardcoded at the top of the script:
 
 1. User creates `prompts/pending/TICKET-ID.md`
 2. `assign` copies prompt to worktree as `.claude-prompt.md` and moves original to `active/`
-3. `complete` moves prompt to `completed/` and removes `.ticket` and `.claude-prompt.md` from worktree
+3. `complete` moves prompt to `completed/` and deletes `.ticket` and `.claude-prompt.md` from worktree
+
+## Instructions for Claude Sessions in Worktrees
+
+When working in a worktree managed by claude-commander:
+
+- **Never modify `.ticket`** - This file is managed by claude-commander and should not be edited, deleted, or overwritten
+- **Never modify `.claude-prompt.md`** - This file contains your instructions and should remain unchanged
+- These files are automatically cleaned up by `claude-commander complete`
 
 ## Configuration
 

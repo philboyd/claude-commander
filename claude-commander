@@ -154,7 +154,8 @@ def cmd_status(args):
         print(f"{Colors.BOLD}[{worktree_name}]{Colors.END}")
         print(f"  Path:   {path}")
         print(f"  Branch: {Colors.BLUE}{branch}{Colors.END}")
-        print(f"  Ticket: {Colors.CYAN}{ticket or '(none)'}{Colors.END}")
+        prompt_display = ticket[:10] + "…" if ticket and len(ticket) > 10 else ticket
+        print(f"  Prompt: {Colors.CYAN}{prompt_display or '(none)'}{Colors.END}")
         print(f"  Status: {status_color}{status}{Colors.END}")
         print()
 
