@@ -2,6 +2,7 @@
 prompts/pending/*.md
 prompts/active/*.md
 prompts/completed/*.md
+prompts/archive/
 
 # But keep the README files
 !prompts/README.md

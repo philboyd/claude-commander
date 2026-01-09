@@ -7,6 +7,7 @@ import argparse
 import os
 import sys
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Optional, List, Tuple
 
@@ -18,6 +19,7 @@ PROMPTS_DIR = SCRIPT_DIR / "prompts"
 PENDING_DIR = PROMPTS_DIR / "pending"
 ACTIVE_DIR = PROMPTS_DIR / "active"
 COMPLETED_DIR = PROMPTS_DIR / "completed"
+ARCHIVE_DIR = PROMPTS_DIR / "archive"
 
 
 class Colors:
@@ -382,6 +384,55 @@ def cmd_cleanup(args):
     print(f"{Colors.GREEN}Cleanup complete.{Colors.END}")
 
 
+def cmd_archive(args):
+    """Archive completed prompts"""
+    if not COMPLETED_DIR.exists():
+        print(f"{Colors.GREEN}No completed prompts to archive.{Colors.END}")
+        return
+
+    completed = list(COMPLETED_DIR.glob("*.md"))
+    if not completed:
+        print(f"{Colors.GREEN}No completed prompts to archive.{Colors.END}")
+        return
+
+    # Create date-based archive folder
+    today = date.today().isoformat()
+    archive_folder = ARCHIVE_DIR / today
+    archive_folder.mkdir(parents=True, exist_ok=True)
+
+    # Move all completed prompts to archive
+    for prompt_file in completed:
+        dst = archive_folder / prompt_file.name
+        prompt_file.rename(dst)
+
+    print(f"{Colors.GREEN}✓ Archived {len(completed)} prompt(s) to archive/{today}/{Colors.END}")
+
+
+def cmd_show_archive(args):
+    """Show archived prompts"""
+    if not ARCHIVE_DIR.exists():
+        print(f"{Colors.YELLOW}No archive found.{Colors.END}")
+        return
+
+    # Get all date folders, sorted newest first
+    date_folders = sorted(ARCHIVE_DIR.iterdir(), reverse=True)
+    date_folders = [d for d in date_folders if d.is_dir()]
+
+    if not date_folders:
+        print(f"{Colors.YELLOW}Archive is empty.{Colors.END}")
+        return
+
+    print(f"\n{Colors.BOLD}{Colors.CYAN}=== Archived Prompts ==={Colors.END}\n")
+
+    for folder in date_folders:
+        prompts = list(folder.glob("*.md"))
+        if prompts:
+            print(f"{Colors.BOLD}[{folder.name}]{Colors.END} - {len(prompts)} prompt(s)")
+            for prompt in sorted(prompts):
+                print(f"  - {prompt.stem}")
+            print()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Claude Commander - Manage multiple Claude worktrees and prompt queues",
@@ -443,6 +494,20 @@ Examples:
         help='Clean up orphaned prompts in active/'
     )
     parser_cleanup.set_defaults(func=cmd_cleanup)
+
+    # Archive command
+    parser_archive = subparsers.add_parser(
+        'archive',
+        help='Archive all completed prompts'
+    )
+    parser_archive.set_defaults(func=cmd_archive)
+
+    # Show-archive command
+    parser_show_archive = subparsers.add_parser(
+        'show-archive',
+        help='Show archived prompts'
+    )
+    parser_show_archive.set_defaults(func=cmd_show_archive)
 
     args = parser.parse_args()
 
