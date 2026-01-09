@@ -3,8 +3,15 @@
 ## Installation
 
 ```bash
-# The symlink is already created at ~/bin/claude-commander
-# Verify it works:
+# Clone the repo
+git clone https://github.com/YOUR_USERNAME/claude-commander.git ~/Code/claude-commander
+
+# Create a symlink (choose one)
+mkdir -p ~/bin && ln -s ~/Code/claude-commander/claude-commander ~/bin/claude-commander
+# OR
+sudo ln -s ~/Code/claude-commander/claude-commander /usr/local/bin/claude-commander
+
+# Verify it works
 claude-commander --help
 ```
 
@@ -12,6 +19,22 @@ If the command isn't found, add `~/bin` to your PATH:
 ```bash
 # Add to ~/.zshrc or ~/.bashrc
 export PATH="$HOME/bin:$PATH"
+```
+
+## Configuration
+
+Before using, update `claude-commander` (line 14) with your repo path:
+
+```python
+MOBILE_REPO = Path("/path/to/your/repo")  # The repo where your worktrees live
+```
+
+This should point to a git repository that has worktrees set up via `git worktree add`.
+
+## Quick Reference
+
+```bash
+claude-commander -cs  # Show workflow cheat sheet
 ```
 
 ## 5-Minute Demo
@@ -25,19 +48,17 @@ You'll see all your worktrees, what they're working on, and your prompt queue.
 
 ### 2. Create a prompt
 
-Create a new file in `~/Code/claude-commander/prompts/pending/HSD-XXXXX.md`:
-
+Use Claude to help draft it:
 ```bash
-cd ~/Code/claude-commander/prompts/pending
-nano HSD-12345.md  # or use your preferred editor
+claude-commander draft TICKET-123
 ```
 
-Use the template from `prompts/README.md` or copy the example.
+Or manually create `prompts/pending/TICKET-123.md` using the template in `prompts/README.md`.
 
 ### 3. Assign the ticket to a worktree
 
 ```bash
-claude-commander assign droid_main HSD-12345
+claude-commander assign <worktree> TICKET-123
 ```
 
 This will:
@@ -48,7 +69,7 @@ This will:
 ### 4. Start Claude
 
 ```bash
-claude-commander submit droid_main
+claude-commander submit <worktree>
 ```
 
 This will cd to the worktree and start Claude with your prompt.
@@ -58,50 +79,23 @@ This will cd to the worktree and start Claude with your prompt.
 Review the changes, test them, then:
 
 ```bash
-claude-commander complete droid_main
+claude-commander complete <worktree>
 ```
 
 This marks the ticket as done and frees up the worktree for the next task.
 
-## Typical Morning Workflow
-
-```bash
-# 1. Check status
-claude-commander status
-
-# 2. Write 5-10 prompts in ~/Code/claude-commander/prompts/pending/
-#    (Do this during focused time when you're thinking clearly)
-
-# 3. Assign work to your worktrees
-claude-commander assign droid_main HSD-12345
-claude-commander assign droid_secondary HSD-12346
-claude-commander assign new-tree HSD-12347
-
-# 4. Start Claude in each
-claude-commander submit droid_main
-# Review the prompt, let Claude work, then exit
-# Repeat for other worktrees
-
-# 5. Between meetings, check in
-claude-commander status
-
-# 6. If a worktree is done:
-cd /Users/phil/Code/wt/android/droid_main
-# Review changes, test, commit, create PR
-claude-commander complete droid_main
-
-# 7. Assign next ticket
-claude-commander assign droid_main HSD-12348
-claude-commander submit droid_main
-```
-
 ## Available Commands
 
 ```bash
-claude-commander status              # Show all worktrees and queue
+claude-commander status               # Show all worktrees and queue
+claude-commander draft <ticket>       # Claude helps write a prompt
 claude-commander assign <wt> <ticket> # Assign ticket to worktree
 claude-commander submit <wt>          # Start Claude with the prompt
 claude-commander complete <wt>        # Mark ticket as done
+claude-commander cleanup              # Fix orphaned prompts
+claude-commander archive              # Archive completed prompts
+claude-commander show-archive         # View archived prompts
+claude-commander -cs                  # Show workflow cheat sheet
 ```
 
 Each command supports `--help`:
@@ -109,22 +103,46 @@ Each command supports `--help`:
 claude-commander assign --help
 ```
 
-## Your Worktrees
+## Typical Workflow
 
-Based on `git worktree list`:
+```bash
+# 1. Check status
+claude-commander status
 
-**Android:**
-- `droid_main` - /Users/phil/Code/wt/android/droid_main
-- `droid_secondary` - /Users/phil/Code/wt/android/droid_secondary
-- `droid_third` - /Users/phil/Code/wt/android/droid_third
+# 2. Draft prompts (do this during focused time)
+claude-commander draft TICKET-123
+claude-commander draft TICKET-124
 
-**iOS:**
-- `new-tree` - /Users/phil/Code/wt/ios/new-tree
-- `research` - /Users/phil/Code/wt/ios/research
-- `secondary` - /Users/phil/Code/wt/ios/secondary
+# 3. Assign work to your worktrees
+claude-commander assign worktree1 TICKET-123
+claude-commander assign worktree2 TICKET-124
 
-**Main:**
-- `mobile` - /Users/phil/Code/mobile (your main repo)
+# 4. Start Claude in each
+claude-commander submit worktree1
+claude-commander submit worktree2
+
+# 5. Between meetings, check in
+claude-commander status
+
+# 6. When a worktree is done, review and complete
+claude-commander complete worktree1
+
+# 7. Assign next ticket
+claude-commander assign worktree1 TICKET-125
+claude-commander submit worktree1
+
+# 8. Weekly: archive completed prompts
+claude-commander archive
+```
+
+## Prompt Location
+
+All prompts are stored in the `prompts/` directory:
+
+- `pending/` - Ready to be assigned
+- `active/` - Currently being worked on
+- `completed/` - Done, ready for archiving
+- `archive/` - Archived by date
 
 ## Tips
 
@@ -133,21 +151,4 @@ Based on `git worktree list`:
 3. **Start with 3-5 tickets** - Don't queue up 10 until you dial in the process
 4. **Check between meetings** - Quick `status` checks to unblock work
 5. **Review before marking complete** - Always test Claude's work first
-
-## Prompt Location
-
-All prompts are stored in: `~/Code/claude-commander/prompts/`
-
-- `pending/` - Ready to be assigned
-- `active/` - Currently being worked on
-- `completed/` - Done, ready for cleanup
-
-## Next Steps
-
-1. Write your first real prompt in `prompts/pending/`
-2. Assign it to a worktree: `claude-commander assign droid_main HSD-XXXXX`
-3. Start Claude: `claude-commander submit droid_main`
-4. Let Claude work while you do other things
-5. Come back, review, complete: `claude-commander complete droid_main`
-
-Enjoy your new parallel Claude workflow!
+6. **PR feedback?** - Create a new prompt like `TICKET-123-pr.md`
