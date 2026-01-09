@@ -198,6 +198,32 @@ def cmd_assign(args):
             print(f"  - {p.stem}")
         sys.exit(1)
 
+    # Fetch latest and create branch from origin/main
+    print(f"{Colors.CYAN}Fetching origin...{Colors.END}")
+    fetch_result = subprocess.run(
+        ["git", "fetch", "origin"],
+        cwd=worktree_path,
+        capture_output=True,
+        text=True
+    )
+    if fetch_result.returncode != 0:
+        print(f"{Colors.RED}Error fetching origin: {fetch_result.stderr}{Colors.END}")
+        sys.exit(1)
+
+    branch_name = f"phil/{args.ticket}"
+    print(f"{Colors.CYAN}Creating branch '{branch_name}' from origin/main...{Colors.END}")
+
+    # Create and checkout new branch from origin/main
+    branch_result = subprocess.run(
+        ["git", "checkout", "-B", branch_name, "origin/main"],
+        cwd=worktree_path,
+        capture_output=True,
+        text=True
+    )
+    if branch_result.returncode != 0:
+        print(f"{Colors.RED}Error creating branch: {branch_result.stderr}{Colors.END}")
+        sys.exit(1)
+
     # Update the .ticket file
     ticket_file = worktree_path / ".ticket"
     ticket_file.write_text(args.ticket)
