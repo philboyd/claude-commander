@@ -4,6 +4,7 @@ Claude Commander - Manage multiple Claude worktrees and prompt queues
 """
 
 import argparse
+import hashlib
 import os
 import re
 import shlex
@@ -97,12 +98,17 @@ def find_worktree_by_name(name: str) -> Optional[Path]:
     """Find a worktree by its short name (e.g., 'droid_main' or 'ios/research')"""
     worktrees = get_worktrees()
 
-    # Try exact match first
+    # Try exact name match first (highest priority)
     for path, _, _ in worktrees:
-        if path.name == name or str(path).endswith(name):
+        if path.name == name:
             return path
 
-    # Try partial match
+    # Try suffix match (e.g., 'ios/secondary' matches path ending in 'ios/secondary')
+    for path, _, _ in worktrees:
+        if str(path).endswith(name):
+            return path
+
+    # Try partial match (lowest priority)
     for path, _, _ in worktrees:
         if name in str(path):
             return path
@@ -321,6 +327,40 @@ def cmd_complete(args):
     print()
 
 
+def set_iterm_tab_color(worktree_name: str):
+    """Set iTerm2 tab color based on worktree name (consistent per worktree)"""
+    # Generate consistent RGB values from worktree name
+    hash_val = int(hashlib.md5(worktree_name.encode()).hexdigest(), 16)
+    r = (hash_val >> 16) & 0xFF
+    g = (hash_val >> 8) & 0xFF
+    b = hash_val & 0xFF
+
+    # Send iTerm2 escape sequences to set tab color
+    print(f"\033]6;1;bg;red;brightness;{r}\007", end="")
+    print(f"\033]6;1;bg;green;brightness;{g}\007", end="")
+    print(f"\033]6;1;bg;blue;brightness;{b}\007", end="")
+
+
+def set_iterm_tab_title(title: str):
+    """Set iTerm2 tab title"""
+    print(f"\033]0;{title}\007", end="")
+
+
+def extract_title_from_prompt(prompt_file: Path) -> Optional[str]:
+    """Extract short title from prompt file first line (e.g., '# HSD-123 [Fix login bug]')"""
+    content = prompt_file.read_text()
+    first_line = content.split('\n')[0].strip()
+
+    # Look for pattern: # TICKET [Title]
+    match = re.match(r'^#\s+\S+\s+\[(.+?)\]', first_line)
+    if match:
+        title = match.group(1)
+        # Truncate if too long (keep tab title reasonable)
+        return title[:40] + "..." if len(title) > 40 else title
+
+    return None
+
+
 def cmd_submit(args):
     """Submit the prompt to Claude for a worktree"""
     worktree_path = find_worktree_by_name(args.worktree)
@@ -337,6 +377,18 @@ def cmd_submit(args):
         sys.exit(1)
 
     ticket = get_worktree_ticket(worktree_path)
+    title = extract_title_from_prompt(prompt_file)
+
+    # Set iTerm2 tab color (consistent per worktree) and title (shows current task)
+    set_iterm_tab_color(worktree_path.name)
+
+    # Build tab title with optional summary
+    if title:
+        tab_title = f"{worktree_path.name}: {ticket} - {title}"
+    else:
+        tab_title = f"{worktree_path.name}: {ticket}"
+
+    set_iterm_tab_title(tab_title)
 
     print(f"{Colors.CYAN}Starting Claude for {ticket} in {worktree_path.name}...{Colors.END}\n")
 
