@@ -1,7 +1,7 @@
-# Ignore all prompt markdown files
-prompts/pending/*.md
-prompts/active/*.md
-prompts/completed/*.md
+# Ignore all prompt markdown files and subdirectories
+prompts/pending/**
+prompts/active/**
+prompts/completed/**
 prompts/archive/
 
 # But keep the README files

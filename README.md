@@ -2,6 +2,8 @@
 
 A CLI tool to manage multiple Claude worktrees and prompt queues for efficient parallel development.
 
+> **Note**: This repository contains example paths and configuration specific to the original author's setup. You'll need to update the `MOBILE_REPO` path in the script to match your environment. See the Installation section below.
+
 ## The Problem
 
 When working on multiple tickets simultaneously across different worktrees, you need to:
@@ -17,7 +19,14 @@ Claude Commander solves this by providing a centralized command-line interface f
 
 1. Clone or ensure the repository exists at `~/Code/claude-commander`
 
-2. Create a symlink to make `claude-commander` available globally:
+2. **Configure the repository path**: Edit the `claude-commander` script and update the `MOBILE_REPO` path (line 18) to point to your git repository with worktrees:
+
+```python
+# Configuration
+MOBILE_REPO = Path("/path/to/your/repo")  # Update this!
+```
+
+3. Create a symlink to make `claude-commander` available globally:
 
 ```bash
 # Option 1: If you have ~/bin in your PATH
@@ -31,7 +40,7 @@ sudo ln -s ~/Code/claude-commander/claude-commander /usr/local/bin/claude-comman
 export PATH="$HOME/Code/claude-commander:$PATH"
 ```
 
-3. Verify installation:
+4. Verify installation:
 
 ```bash
 claude-commander --help

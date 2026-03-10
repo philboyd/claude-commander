@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Optional, List, Tuple
 
 # Configuration
+# NOTE: Update this path to point to your git repository with worktrees
+# This is the main repository where your worktrees are managed
 MOBILE_REPO = Path("/Users/phil/Code/mobile")
 # Resolve symlinks to get the actual script location
 SCRIPT_DIR = Path(os.path.realpath(__file__)).parent
@@ -347,14 +349,22 @@ def set_iterm_tab_title(title: str):
 
 
 def extract_title_from_prompt(prompt_file: Path) -> Optional[str]:
-    """Extract short title from prompt file first line (e.g., '# HSD-123 [Fix login bug]')"""
+    """Extract short title from prompt file first line (e.g., '# HSD-123 Fix login bug')"""
     content = prompt_file.read_text()
     first_line = content.split('\n')[0].strip()
 
-    # Look for pattern: # TICKET [Title]
+    # Look for pattern: # TICKET Title (with or without brackets)
+    # First try with brackets: # TICKET [Title]
     match = re.match(r'^#\s+\S+\s+\[(.+?)\]', first_line)
     if match:
         title = match.group(1)
+        # Truncate if too long (keep tab title reasonable)
+        return title[:40] + "..." if len(title) > 40 else title
+
+    # Try without brackets: # TICKET Title
+    match = re.match(r'^#\s+(\S+)\s+(.+)$', first_line)
+    if match:
+        title = match.group(2)
         # Truncate if too long (keep tab title reasonable)
         return title[:40] + "..." if len(title) > 40 else title
 
@@ -390,7 +400,8 @@ def cmd_submit(args):
 
     set_iterm_tab_title(tab_title)
 
-    print(f"{Colors.CYAN}Starting Claude for {ticket} in {worktree_path.name}...{Colors.END}\n")
+    print(f"{Colors.CYAN}Starting Claude for {ticket} in {worktree_path.name}...{Colors.END}")
+    print(f"{Colors.CYAN}Tab title set to: {tab_title}{Colors.END}\n")
 
     # Change to worktree directory and pipe prompt to claude
     os.chdir(worktree_path)
